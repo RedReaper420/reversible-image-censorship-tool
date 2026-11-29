@@ -80,7 +80,7 @@
                         <ul class="feature-list">
                             <li><strong>Auto-Detection:</strong> Censored PNGs are recognized automatically for 1-click restoration.</li>
                             <li><strong>Lossless Pipeline:</strong> Custom binary PNG codec bypasses browser Premultiplied Alpha &amp; Gamma corruption.</li>
-                            <li><strong>Pixel-Art Friendly:</strong> Supports integer upscaling (2x, 3x, 4x) while remaining 100% uncensorable.</li>
+                            <li><strong>Pixel-Art Friendly:</strong> Supports integer upscaling (x1–x12) while remaining 100% uncensorable.</li>
                         </ul>
                     </div>
                 </div>
@@ -158,13 +158,17 @@
                 <div class="panel-card">
                     <h3>3. Export Censored PNG</h3>
                     <div class="upscale-row">
-                        <label for="select-upscale">Post-Censor Upscale (Pixel Art):</label>
-                        <select id="select-upscale" class="select-input">
-                            <option value="1">1x (Original Resolution)</option>
-                            <option value="2">2x (200% Nearest-Neighbor)</option>
-                            <option value="3">3x (300% Nearest-Neighbor)</option>
-                            <option value="4">4x (400% Nearest-Neighbor)</option>
-                        </select>
+                        <div class="upscale-label-row">
+                            <label for="select-upscale">Post-Censor Upscale (Pixel Art):</label>
+                            <span id="upscale-value" class="capacity-badge">x1</span>
+                        </div>
+                        <input type="range" id="select-upscale" class="range-input" min="1" max="12" step="1" value="1">
+                        <div class="upscale-ticks">
+                            <span>x1</span>
+                            <span>x4</span>
+                            <span>x8</span>
+                            <span>x12</span>
+                        </div>
                     </div>
                     <p class="card-hint">Appends a 1px steganographic metadata row (+1px height before upscaling) required for automatic uncensoring.</p>
 
