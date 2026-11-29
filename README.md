@@ -60,5 +60,5 @@ Then open `http://localhost:8000` in your browser.
 I want to say thank you to people from Discord who gave me some hints on the original tool implementation:
 - "Noising" method (hue shift part): @unitrader
 - "Mixing" method: @reverse_mitts
-- __"Hiding" method (deleted from the release): @74363, @unitrader__
+- _"Hiding" method (deleted from the release): @74363, @unitrader_
 - Additional data row: @tasadar2, @74363, @unitrader
