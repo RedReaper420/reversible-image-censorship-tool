@@ -1,3 +1,7 @@
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/Version-1.0.1-crimson.svg)](https://github.com/RedReaper420/reversible-image-censorship-tool/releases)
+[![Live Demo](https://img.shields.io/badge/Demo-Online-brightgreen.svg)](https://redreaper420.github.io/reversible-image-censorship-tool/)
+
 # Reversible Image Censorship Tool
 
 Client-side browser application for reversible censorship (encryption and decryption) of PNG images. Compatible with any static web hosting (such as **GitHub Pages**) - **100% of computations happen locally in your browser** with zero server uploads.
