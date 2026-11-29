@@ -408,7 +408,25 @@ kbd {
 }
 
 .bulk-coords-buttons { display: flex; gap: 6px; }
-.upscale-row { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.upscale-row { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.upscale-label-row { display: flex; align-items: center; justify-content: space-between; }
+
+.range-input {
+    width: 100%;
+    accent-color: var(--accent);
+    background: var(--bg-input);
+    height: 6px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.upscale-ticks {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+}
 
 .select-input {
     background: var(--bg-input);

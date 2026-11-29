@@ -78,6 +78,7 @@ const els = {
     btnCopyBulk: document.getElementById('btn-copy-bulk'),
 
     selectUpscale: document.getElementById('select-upscale'),
+    upscaleValue: document.getElementById('upscale-value'),
     btnDownloadCensored: document.getElementById('btn-download-censored'),
     btnLoadCensoredIntoEditor: document.getElementById('btn-load-censored-into-editor'),
 
@@ -837,6 +838,13 @@ els.btnApplyBulk.addEventListener('click', () => {
 els.btnCopyBulk.addEventListener('click', () => {
     navigator.clipboard?.writeText(els.bulkCoordsText.value);
     setStatus('Copied region coordinates to clipboard.');
+});
+
+els.selectUpscale.addEventListener('input', () => {
+    const scale = parseInt(els.selectUpscale.value, 10) || 1;
+    if (els.upscaleValue) {
+        els.upscaleValue.textContent = `x${scale}`;
+    }
 });
 
 els.btnDownloadCensored.addEventListener('click', async () => {
