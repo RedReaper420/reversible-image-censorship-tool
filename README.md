@@ -4,7 +4,7 @@
 
 # Reversible Image Censorship Tool
 
-Client-side browser application for reversible censorship (encryption and decryption) of PNG images. Compatible with any static web hosting (such as **GitHub Pages**) - **100% of computations happen locally in your browser** with zero server uploads.
+Client-side browser application for reversible censorship (encryption and decryption) of PNG images. Compatible with any static web hosting (such as **[GitHub Pages](https://redreaper420.github.io/reversible-image-censorship-tool/)**) - **100% of computations happen locally in your browser** with zero server uploads.
 
 ## Preface
 The idea to write a tool for reversible image censorship came to me when I decided to start uploading my art on [Pixiv](https://www.pixiv.net/en/). I checked their rules and came across ones that require artists to censor genitals in their works, according to Japanese law (specifically, the infamous Article 175 of Japanese Criminal Code). I'm against censorship, but if I want to upload my explicit works to the site, I have to obey the rules.
