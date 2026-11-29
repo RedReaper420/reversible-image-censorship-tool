@@ -34,6 +34,7 @@ const state = {
 };
 
 const els = {
+    brandBadge: document.getElementById('brand-badge'),
     dropOverlay: document.getElementById('drop-overlay'),
     fileInput: document.getElementById('file-input'),
     btnDemo: document.getElementById('btn-demo'),
@@ -953,4 +954,20 @@ window.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('resize', render);
+
+async function loadVersionBadge() {
+    if (!els.brandBadge) return;
+    try {
+        const res = await fetch('./VERSION', { cache: 'no-cache' });
+        if (!res.ok) return;
+        const text = (await res.text()).trim();
+        if (text) {
+            els.brandBadge.textContent = text;
+        }
+    } catch (err) {
+        console.warn('Failed to load version badge:', err);
+    }
+}
+
+loadVersionBadge();
 render();
