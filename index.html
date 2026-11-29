@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reversible Image Censorship Tool</title>
+    <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+    <div id="drop-overlay" class="drop-overlay hidden">
+        <div class="drop-box">
+            <div class="drop-icon">📥</div>
+            <h2>Drop PNG Image Here</h2>
+            <p>Lossless client-side decoding (auto-detects censored or original PNG)</p>
+        </div>
+    </div>
+
+    <header class="app-header">
+        <div class="brand">
+            <span class="brand-badge">v2.0 Web</span>
+            <h1>Reversible Image Censorship Tool</h1>
+            <span class="privacy-pill" title="All processing runs locally in your browser. No images are ever uploaded.">🔒 100% Client-Side</span>
+        </div>
+        <div class="header-actions">
+            <label class="btn btn-secondary" for="file-input">
+                <span>📂 Open PNG</span>
+                <input type="file" id="file-input" accept="image/png" hidden>
+            </label>
+            <button id="btn-demo" class="btn btn-ghost" title="Load a generated sample pixel-art image to test censoring and uncensoring">
+                🎨 Load Demo Image
+            </button>
+            <a href="https://github.com/RedReaper/reversible-image-censorship-tool" target="_blank" rel="noopener" class="btn btn-ghost">
+                GitHub
+            </a>
+        </div>
+    </header>
+
+    <main class="app-workspace">
+        <section class="viewport-section">
+            <div class="viewport-toolbar">
+                <div class="tool-group">
+                    <button id="tool-select" class="tool-btn active" title="Draw & Edit Regions (Left-click drag to draw, drag handles to resize)">
+                        ➕ Draw / Edit Regions
+                    </button>
+                    <button id="tool-pan" class="tool-btn" title="Pan Canvas (Or hold Spacebar / Middle Mouse Button)">
+                        ✋ Pan
+                    </button>
+                </div>
+
+                <div class="tool-group">
+                    <label class="toggle-label" title="Show real-time preview of censorship methods on the canvas">
+                        <input type="checkbox" id="chk-live-preview" checked>
+                        <span>Live Censorship Preview</span>
+                    </label>
+                    <label class="toggle-label" title="Show region rectangles and resize handles">
+                        <input type="checkbox" id="chk-show-boxes" checked>
+                        <span>Show Boxes</span>
+                    </label>
+                </div>
+
+                <div class="tool-group zoom-controls">
+                    <button id="btn-zoom-out" class="icon-btn" title="Zoom Out">−</button>
+                    <span id="zoom-label" class="zoom-readout">100%</span>
+                    <button id="btn-zoom-in" class="icon-btn" title="Zoom In">+</button>
+                    <button id="btn-zoom-fit" class="tool-btn" title="Fit Image to Screen">Fit</button>
+                    <button id="btn-zoom-100" class="tool-btn" title="Actual Pixel Size (1:1)">1:1</button>
+                </div>
+            </div>
+
+            <div id="canvas-container" class="canvas-container">
+                <canvas id="editor-canvas"></canvas>
+                <div id="empty-state" class="empty-state">
+                    <div class="empty-card">
+                        <h2>Load a PNG Image to Begin</h2>
+                        <p>Drag &amp; drop a <strong>.png</strong> file anywhere, press <kbd>Ctrl+V</kbd> to paste from clipboard, or click below.</p>
+                        <div class="empty-buttons">
+                            <label class="btn btn-primary" for="file-input">📂 Choose PNG File</label>
+                            <button id="btn-empty-demo" class="btn btn-secondary">🎨 Try with Demo Image</button>
+                        </div>
+                        <ul class="feature-list">
+                            <li><strong>Auto-Detection:</strong> Censored PNGs are recognized automatically for 1-click restoration.</li>
+                            <li><strong>Lossless Pipeline:</strong> Custom binary PNG codec bypasses browser Premultiplied Alpha &amp; Gamma corruption.</li>
+                            <li><strong>Pixel-Art Friendly:</strong> Supports integer upscaling (2x, 3x, 4x) while remaining 100% uncensorable.</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <footer class="viewport-statusbar">
+                <span id="status-dimensions">No image loaded</span>
+                <span id="status-cursor">X: —, Y: —</span>
+                <span id="status-message" class="status-msg">Ready</span>
+            </footer>
+        </section>
+        <aside class="sidebar">
+            <div class="mode-tabs">
+                <button id="tab-censor" class="mode-tab active">🔒 Censor Mode</button>
+                <button id="tab-uncensor" class="mode-tab">🔓 Uncensor Mode</button>
+            </div>
+
+            <div id="detect-banner" class="detect-banner hidden"></div>
+
+            <div id="panel-censor" class="sidebar-panel">
+                <div class="panel-card">
+                    <h3>1. Censorship Methods</h3>
+                    <p class="card-hint">Combine one or more reversible algorithms:</p>
+
+                    <label class="method-option">
+                        <input type="checkbox" id="method-mixing" checked>
+                        <div class="method-info">
+                            <span class="method-title">Mixing <span class="badge-improved">Improved PRNG</span></span>
+                            <span class="method-desc">Bijective Fisher-Yates pixel permutation. Scrambles any region shape (including perfect squares).</span>
+                        </div>
+                    </label>
+
+                    <label class="method-option">
+                        <input type="checkbox" id="method-subtracting">
+                        <div class="method-info">
+                            <span class="method-title">Subtracting <span class="badge-improved">Bounded</span></span>
+                            <span class="method-desc">2D checkerboard differential subtraction with anti-silhouette bias, strictly inside region bounds.</span>
+                        </div>
+                    </label>
+
+                    <label class="method-option">
+                        <input type="checkbox" id="method-noising" checked>
+                        <div class="method-info">
+                            <span class="method-title">Noising <span class="badge-improved">Non-Linear</span></span>
+                            <span class="method-desc">Per-channel non-linear coordinate hash modulo 256 + RGB channel rotation (R→G→B→R).</span>
+                        </div>
+                    </label>
+                </div>
+                <div class="panel-card">
+                    <div class="card-header-row">
+                        <h3>2. Censored Regions</h3>
+                        <span id="regions-capacity" class="capacity-badge">0 / 0 max</span>
+                    </div>
+                    <p class="card-hint">Drag on the image to draw boxes, or add/edit coordinates below (<kbd>Del</kbd> removes selected):</p>
+
+                    <div class="region-actions-bar">
+                        <button id="btn-add-region" class="btn btn-small btn-secondary">+ Add Region</button>
+                        <button id="btn-clear-regions" class="btn btn-small btn-ghost">Clear All</button>
+                    </div>
+
+                    <div id="regions-list" class="regions-list"></div>
+
+                    <details class="bulk-coords-details">
+                        <summary>Bulk Import / Export Coordinates (X Y W H)</summary>
+                        <div class="bulk-coords-box">
+                            <textarea id="bulk-coords-text" rows="4" placeholder="135 267 69 51&#10;201 289 11 69"></textarea>
+                            <div class="bulk-coords-buttons">
+                                <button id="btn-apply-bulk" class="btn btn-small btn-secondary">Apply Text to Regions</button>
+                                <button id="btn-copy-bulk" class="btn btn-small btn-ghost">Copy Text</button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+
+                <div class="panel-card">
+                    <h3>3. Export Censored PNG</h3>
+                    <div class="upscale-row">
+                        <label for="select-upscale">Post-Censor Upscale (Pixel Art):</label>
+                        <select id="select-upscale" class="select-input">
+                            <option value="1">1x (Original Resolution)</option>
+                            <option value="2">2x (200% Nearest-Neighbor)</option>
+                            <option value="3">3x (300% Nearest-Neighbor)</option>
+                            <option value="4">4x (400% Nearest-Neighbor)</option>
+                        </select>
+                    </div>
+                    <p class="card-hint">Appends a 1px steganographic metadata row (+1px height before upscaling) required for automatic uncensoring.</p>
+
+                    <div class="export-buttons">
+                        <button id="btn-download-censored" class="btn btn-primary btn-block" disabled>
+                            💾 Download Censored PNG
+                        </button>
+                        <button id="btn-load-censored-into-editor" class="btn btn-secondary btn-block" disabled title="Generate the censored image and immediately open it in Uncensor Mode to verify">
+                            🔄 Test Uncensoring Now
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="panel-uncensor" class="sidebar-panel hidden">
+                <div class="panel-card">
+                    <h3>Automatic Uncensoring</h3>
+                    <p class="card-hint">Extracts the hidden metadata row from the bottom of the PNG, removes the extra row, and reverses all transformations.</p>
+
+                    <div id="uncensor-metadata-box" class="metadata-summary">
+                        <div class="meta-row"><span>Status:</span> <strong id="meta-status">No image loaded</strong></div>
+                        <div class="meta-row"><span>Detected Scale:</span> <strong id="meta-scale">—</strong></div>
+                        <div class="meta-row"><span>Active Methods:</span> <strong id="meta-methods">—</strong></div>
+                        <div class="meta-row"><span>Encoded Regions:</span> <strong id="meta-regions-count">—</strong></div>
+                    </div>
+
+                    <div class="export-buttons">
+                        <button id="btn-download-uncensored" class="btn btn-primary btn-block" disabled>
+                            💾 Download Uncensored PNG
+                        </button>
+                        <button id="btn-edit-restored" class="btn btn-secondary btn-block" disabled>
+                            ✏️ Edit Restored Image in Censor Mode
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <script type="module" src="./js/app.js"></script>
+</body>
+</html>
