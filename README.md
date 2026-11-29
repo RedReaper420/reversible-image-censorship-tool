@@ -11,13 +11,13 @@ As an unorthodox compromise, I came up with solutions for modifying images in wa
 The app has **3 reversible censorship methods** available, which can be used individually or combined:
 
 ### 1. "Mixing" method (`js/methods/mixer.js`)
-Permutes pixel positions in the specified region using a deterministic bijective Fisher-Yates shuffle seeded by the region's unscaled dimensions. Works on any region shape, including perfect squares, and supports integer-upscaled pixel art (`scale >= 1`).
+Permutes pixel positions in the specified region using a deterministic bijective Fisher-Yates shuffle seeded by the region's unscaled dimensions. Affected regions look like through frosted glass.
 
 ### 2. "Subtracting" method (`js/methods/subtractor.js`)
-Applies a 2D checkerboard differential subtraction pass horizontally and vertically with a deterministic positional bias, staying inside the specified region boundaries.
+Applies a 2D checkerboard differential subtraction pass horizontally and vertically with a deterministic positional bias. Affected regions look like colored random noise with a grid-like pattern.
 
 ### 3. "Noising" method (`js/methods/noiser.js`)
-Adds an independent non-linear pseudo-random byte offset (modulo 256) to each RGB channel based on pixel coordinates and rotates color channels (`R → G → B → R`).
+Adds an independent non-linear pseudo-random byte offset (modulo 256) to each RGB channel based on pixel coordinates and rotates color channels (`R → G → B → R`). Affected regions look like colored random noise.
 
 ## Steganographic Metadata Row (`js/data.js`)
 When censoring an image, the bottom row of the image is duplicated and appended (`height + 1`). Metadata required for automatic uncensoring is injected into the Least Significant Bit (1 bit per R, G, B channel) from right to left:
