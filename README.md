@@ -1,6 +1,6 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/Version-1.0.1-crimson.svg)](https://github.com/RedReaper420/reversible-image-censorship-tool/releases)
-[![Live Demo](https://img.shields.io/badge/Demo-Online-brightgreen.svg)](https://redreaper420.github.io/reversible-image-censorship-tool/)
+[![Web App](https://img.shields.io/badge/App-Online-brightgreen.svg)](https://redreaper420.github.io/reversible-image-censorship-tool/)
 
 # Reversible Image Censorship Tool
 
