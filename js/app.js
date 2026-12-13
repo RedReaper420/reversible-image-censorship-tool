@@ -25,6 +25,9 @@ const state = {
     regions: [],
     selectedRegionIdx: -1,
     maxRegions: 0,
+    fitToViewport: true,
+    viewportWidth: 0,
+    viewportHeight: 0,
     zoom: 1,
     panX: 0,
     panY: 0,
@@ -51,11 +54,14 @@ const els = {
     btnZoomFit: document.getElementById('btn-zoom-fit'),
     btnZoom100: document.getElementById('btn-zoom-100'),
     zoomLabel: document.getElementById('zoom-label'),
+    zoomControls: document.querySelector('.zoom-controls'),
+    previewControls: document.getElementById('preview-controls'),
 
     canvasContainer: document.getElementById('canvas-container'),
     canvas: document.getElementById('editor-canvas'),
 
     statusDimensions: document.getElementById('status-dimensions'),
+    statusCapacity: document.getElementById('status-capacity'),
     statusCursor: document.getElementById('status-cursor'),
     statusMessage: document.getElementById('status-message'),
 
@@ -64,6 +70,18 @@ const els = {
     detectBanner: document.getElementById('detect-banner'),
     panelCensor: document.getElementById('panel-censor'),
     panelUncensor: document.getElementById('panel-uncensor'),
+
+    workspace: document.querySelector('.app-workspace'),
+    sidebar: document.getElementById('editor-sidebar'),
+    modeTabs: document.getElementById('mode-tabs'),
+    mobileModeSlot: document.getElementById('mobile-mode-slot'),
+    mobileSettingsSlot: document.getElementById('mobile-settings-slot'),
+    mobileViewControls: document.getElementById('mobile-view-controls'),
+    settingsSheet: document.getElementById('mobile-settings'),
+    settingsTitle: document.getElementById('mobile-settings-title'),
+    btnMobileSettings: document.getElementById('btn-mobile-settings'),
+    btnMobileSave: document.getElementById('btn-mobile-save'),
+    btnCloseSettings: document.getElementById('btn-close-settings'),
 
     methodMixing: document.getElementById('method-mixing'),
     methodSubtracting: document.getElementById('method-subtracting'),
@@ -92,10 +110,12 @@ const els = {
 };
 
 const ctx = els.canvas.getContext('2d');
+const mobileLayout = window.matchMedia('(max-width: 900px)');
 
 function setStatus(msg, isError = false) {
     els.statusMessage.textContent = msg;
     els.statusMessage.style.color = isError ? '#ef4444' : '#f1f5f9';
+    els.statusMessage.dataset.error = String(isError);
 }
 
 function getSelectedMethods() {
@@ -107,23 +127,75 @@ function getSelectedMethods() {
 }
 
 function switchMode(mode) {
+    finishInteraction(true);
     state.mode = mode;
+    document.body.dataset.mode = mode;
     els.tabCensor.classList.toggle('active', mode === 'censor');
     els.tabUncensor.classList.toggle('active', mode === 'uncensor');
+    els.tabCensor.setAttribute('aria-pressed', String(mode === 'censor'));
+    els.tabUncensor.setAttribute('aria-pressed', String(mode === 'uncensor'));
     els.panelCensor.classList.toggle('hidden', mode !== 'censor');
     els.panelUncensor.classList.toggle('hidden', mode !== 'uncensor');
+    updateTools();
+    updateMobileSave();
     state.previewDirty = true;
-    render();
+    if (state.fitToViewport && state.originalData) fitImageToViewport();
+    else render();
+}
+
+function updateTools() {
+    const pan = state.tool === 'pan' || (mobileLayout.matches && state.mode === 'uncensor');
+    els.toolPan.classList.toggle('active', pan);
+    els.toolPan.setAttribute('aria-pressed', String(pan));
+    els.toolSelect.classList.toggle('active', !pan);
+    els.toolSelect.setAttribute('aria-pressed', String(!pan));
+}
+
+function updateMobileSave() {
+    const restoring = state.mode === 'uncensor';
+    els.btnMobileSave.textContent = restoring ? 'Save Restored PNG' : 'Save Censored PNG';
+    els.btnMobileSave.disabled = restoring ? els.btnDownloadUncensored.disabled : els.btnDownloadCensored.disabled;
+    if (restoring) els.btnMobileSave.removeAttribute('aria-haspopup');
+    else els.btnMobileSave.setAttribute('aria-haspopup', 'dialog');
+}
+
+function applyResponsiveLayout() {
+    finishInteraction(true);
+    if (mobileLayout.matches) {
+        els.mobileModeSlot.append(els.modeTabs);
+        els.mobileSettingsSlot.append(els.sidebar);
+        els.mobileViewControls.append(els.previewControls, els.btnZoom100);
+    } else if (els.sidebar.parentElement !== els.workspace) {
+        els.settingsSheet.close();
+        els.workspace.append(els.sidebar);
+        els.sidebar.prepend(els.modeTabs);
+        els.zoomControls.before(els.previewControls);
+        els.zoomControls.append(els.btnZoom100);
+    }
+    updateTools();
+}
+
+function openSettings(view) {
+    if (!mobileLayout.matches || !state.originalData) return;
+    els.settingsSheet.dataset.view = view;
+    els.settingsTitle.textContent = view === 'export' ? 'Export PNG' : 'Settings';
+    els.settingsSheet.showModal();
+    els.settingsSheet.querySelector('.settings-sheet-body').scrollTop = 0;
 }
 
 function loadDecodedImage(width, height, rgbaData, fileName = 'image.png') {
+    finishInteraction(true);
+    els.settingsSheet.close();
     state.fileName = fileName.replace(/\.png$/i, '');
     state.width = width;
     state.height = height;
     state.originalData = new Uint8Array(rgbaData);
     state.maxRegions = getMaxRegions(width, 1);
+    state.fitToViewport = true;
+    document.body.classList.add('has-image');
     els.emptyState.classList.add('hidden');
-    els.statusDimensions.textContent = `${width} × ${height} px (Max regions: ${state.maxRegions})`;
+    els.statusDimensions.textContent = `${width} × ${height} px`;
+    els.statusCapacity.textContent = ` (Max regions: ${state.maxRegions})`;
 
     const inspection = inspect(rgbaData, width, height);
     els.detectBanner.classList.remove('hidden', 'detected-censored', 'detected-normal');
@@ -150,8 +222,7 @@ function loadDecodedImage(width, height, rgbaData, fileName = 'image.png') {
             els.btnEditRestored.disabled = false;
 
             switchMode('uncensor');
-            fitImageToViewport();
-            setStatus(`Automatically uncensored "${fileName}" (${restored.regions.length} regions).`);
+            setStatus(`Restored ${restored.regions.length} region(s) from "${fileName}".`);
             return;
         } catch (err) {
             console.warn('Uncensor attempt failed:', err);
@@ -179,8 +250,8 @@ function loadDecodedImage(width, height, rgbaData, fileName = 'image.png') {
     state.selectedRegionIdx = -1;
     switchMode('censor');
     syncRegionsUI();
-    fitImageToViewport();
-    setStatus(`Loaded "${fileName}" (${width}×${height} px).`);
+    if (width < MIN_IMAGE_WIDTH) setStatus(`Censoring requires a PNG at least ${MIN_IMAGE_WIDTH}px wide.`, true);
+    else setStatus(`Loaded "${fileName}" (${width}×${height} px).`);
 }
 
 async function handleFileBuffer(arrayBuffer, fileName) {
@@ -245,7 +316,7 @@ function loadDemoImage() {
     syncRegionsUI();
     state.previewDirty = true;
     render();
-    setStatus('Loaded demo image with 2 sample regions (including a 50×50 square region).');
+    setStatus('Demo loaded. 2 regions.');
 }
 
 function clampRegion(r) {
@@ -264,7 +335,7 @@ function syncRegionsUI() {
     state.regions.forEach((reg, idx) => {
         const row = document.createElement('div');
         row.className = `region-item${idx === state.selectedRegionIdx ? ' selected' : ''}`;
-        row.addEventListener('mousedown', () => {
+        const selectRegion = () => {
             if (state.selectedRegionIdx !== idx) {
                 state.selectedRegionIdx = idx;
                 for (let i = 0; i < els.regionsList.children.length; i++) {
@@ -272,7 +343,9 @@ function syncRegionsUI() {
                 }
                 render();
             }
-        });
+        };
+        row.addEventListener('click', selectRegion);
+        row.addEventListener('focusin', selectRegion);
 
         const idxSpan = document.createElement('span');
         idxSpan.className = 'region-index';
@@ -286,20 +359,23 @@ function syncRegionsUI() {
             { key: 'h', label: 'H' }
         ];
 
+        const inputs = {};
         fields.forEach(({ key, label }) => {
-            const wrap = document.createElement('div');
+            const wrap = document.createElement('label');
             wrap.className = 'region-field';
             const lbl = document.createElement('span');
             lbl.textContent = label;
             const inp = document.createElement('input');
             inp.type = 'number';
+            inp.inputMode = 'numeric';
             inp.min = key === 'w' || key === 'h' ? '1' : '0';
             inp.value = reg[key];
+            inputs[key] = inp;
             inp.addEventListener('change', () => {
                 reg[key] = parseInt(inp.value, 10) || 0;
-                const clamped = clampRegion(reg);
-                Object.assign(reg, clamped);
-                syncRegionsUI();
+                Object.assign(reg, clampRegion(reg));
+                for (const { key } of fields) inputs[key].value = reg[key];
+                syncRegionOutput();
                 state.previewDirty = true;
                 render();
             });
@@ -311,6 +387,7 @@ function syncRegionsUI() {
         const delBtn = document.createElement('button');
         delBtn.className = 'region-del-btn';
         delBtn.title = 'Delete region';
+        delBtn.setAttribute('aria-label', `Delete region ${idx + 1}`);
         delBtn.textContent = '✕';
         delBtn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -326,7 +403,10 @@ function syncRegionsUI() {
 
         els.regionsList.appendChild(row);
     });
+    syncRegionOutput();
+}
 
+function syncRegionOutput() {
     els.bulkCoordsText.value = state.regions
         .map((r) => `${r.x} ${r.y} ${r.w} ${r.h}`)
         .join('\n');
@@ -343,6 +423,7 @@ function syncRegionsUI() {
 
     els.btnDownloadCensored.disabled = !canCensor;
     els.btnLoadCensoredIntoEditor.disabled = !canCensor;
+    updateMobileSave();
 }
 
 function updateOffscreenPreview() {
@@ -387,9 +468,11 @@ function fitImageToViewport() {
     const { w, h } = getActiveDisplaySize();
     if (!w || !h) return;
     const rect = els.canvasContainer.getBoundingClientRect();
-    const pad = 48;
-    const availW = Math.max(100, rect.width - pad);
-    const availH = Math.max(100, rect.height - pad);
+    if (!rect.width || !rect.height) return;
+    const pad = mobileLayout.matches ? 24 : 48;
+    const availW = Math.max(rect.width / 2, rect.width - pad);
+    const availH = Math.max(rect.height / 2, rect.height - pad);
+    state.fitToViewport = true;
     state.zoom = Math.min(availW / w, availH / h, 8);
     state.panX = Math.round((rect.width - w * state.zoom) / 2);
     state.panY = Math.round((rect.height - h * state.zoom) / 2);
@@ -408,6 +491,7 @@ function setZoom(newZoom, anchorScreenX, anchorScreenY) {
     const imgX = (cx - state.panX) / state.zoom;
     const imgY = (cy - state.panY) / state.zoom;
 
+    state.fitToViewport = false;
     state.zoom = clampedZoom;
     state.panX = cx - imgX * state.zoom;
     state.panY = cy - imgY * state.zoom;
@@ -415,15 +499,35 @@ function setZoom(newZoom, anchorScreenX, anchorScreenY) {
     render();
 }
 
+function resizeViewport() {
+    const { width, height } = els.canvasContainer.getBoundingClientRect();
+    const oldWidth = state.viewportWidth;
+    const oldHeight = state.viewportHeight;
+    if (width === oldWidth && height === oldHeight) return;
+    state.viewportWidth = width;
+    state.viewportHeight = height;
+    if (state.originalData && state.fitToViewport) {
+        fitImageToViewport();
+    } else {
+        if (oldWidth && oldHeight) {
+            state.panX += (width - oldWidth) / 2;
+            state.panY += (height - oldHeight) / 2;
+        }
+        render();
+    }
+}
+
 function render() {
     const rect = els.canvasContainer.getBoundingClientRect();
-    if (els.canvas.width !== rect.width || els.canvas.height !== rect.height) {
-        els.canvas.width = rect.width;
-        els.canvas.height = rect.height;
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (els.canvas.width !== width || els.canvas.height !== height) {
+        els.canvas.width = width;
+        els.canvas.height = height;
     }
 
     ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
-    if (!state.originalData) return;
+    if (!state.originalData || !width || !height) return;
 
     if (state.previewDirty) {
         updateOffscreenPreview();
@@ -485,9 +589,12 @@ function render() {
                 ctx.fillStyle = '#ffffff';
                 ctx.strokeStyle = '#6366f1';
                 ctx.lineWidth = 1.5;
+                const handleSize = mobileLayout.matches ? 12 : 8;
                 for (const hPos of Object.values(handles)) {
-                    ctx.fillRect(hPos.x - 4, hPos.y - 4, 8, 8);
-                    ctx.strokeRect(hPos.x - 4, hPos.y - 4, 8, 8);
+                    const left = hPos.x - handleSize / 2;
+                    const top = hPos.y - handleSize / 2;
+                    ctx.fillRect(left, top, handleSize, handleSize);
+                    ctx.strokeRect(left, top, handleSize, handleSize);
                 }
             }
         });
@@ -520,17 +627,33 @@ function screenToImageCoords(screenX, screenY) {
     };
 }
 
-function hitTestHandles(screenX, screenY) {
-    if (state.mode !== 'censor' || state.selectedRegionIdx < 0) return null;
+function hitTestHandles(screenX, screenY, pointerType) {
+    if (state.mode !== 'censor' || !els.chkShowBoxes.checked || state.selectedRegionIdx < 0) return null;
     const reg = state.regions[state.selectedRegionIdx];
     if (!reg) return null;
     const handles = getRegionHandlesScreen(reg);
+    const touch = pointerType === 'touch';
+    const radius = touch ? 22 : 6;
+    if (touch) {
+        // Leave the center available for moving a region even when its handles overlap.
+        const { nw, se } = handles;
+        const insetX = Math.min(radius, (se.x - nw.x) / 3);
+        const insetY = Math.min(radius, (se.y - nw.y) / 3);
+        if (screenX > nw.x + insetX && screenX < se.x - insetX &&
+            screenY > nw.y + insetY && screenY < se.y - insetY) return null;
+    }
+    let nearest = null;
+    let nearestDistance = Infinity;
     for (const [dir, pos] of Object.entries(handles)) {
-        if (Math.abs(screenX - pos.x) <= 6 && Math.abs(screenY - pos.y) <= 6) {
-            return dir;
+        const dx = screenX - pos.x;
+        const dy = screenY - pos.y;
+        const distance = dx * dx + dy * dy;
+        if (Math.abs(dx) <= radius && Math.abs(dy) <= radius && distance < nearestDistance) {
+            nearest = { dir, dx, dy };
+            nearestDistance = distance;
         }
     }
-    return null;
+    return nearest;
 }
 
 function hitTestRegion(imgX, imgY) {
@@ -544,55 +667,81 @@ function hitTestRegion(imgX, imgY) {
     return -1;
 }
 
-els.canvas.addEventListener('mousedown', (e) => {
+function beginInteraction(event, startSX, startSY, details) {
+    state.interaction = {
+        pointerId: event.pointerId,
+        pointerType: event.pointerType,
+        previousSelection: state.selectedRegionIdx,
+        startSX,
+        startSY,
+        ...details
+    };
+    els.canvas.setPointerCapture(event.pointerId);
+    return state.interaction;
+}
+
+function startDrawing(inter) {
+    state.regions.push({ x: inter.anchorX, y: inter.anchorY, w: 1, h: 1 });
+    inter.regionIdx = state.regions.length - 1;
+    state.selectedRegionIdx = inter.regionIdx;
+}
+
+els.canvas.addEventListener('pointerdown', (e) => {
     if (!state.originalData) return;
+    if (!e.isPrimary) {
+        if (e.pointerType === 'touch' && state.interaction?.pointerType === 'touch') finishInteraction(true);
+        return;
+    }
+    if (state.interaction || (e.button !== 0 && e.button !== 1)) return;
     const rect = els.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
     if (e.button === 1 || state.tool === 'pan' || state.spacePressed || state.mode === 'uncensor') {
-        state.interaction = {
+        if (e.button === 1) e.preventDefault();
+        beginInteraction(e, sx, sy, {
             type: 'pan',
-            startSX: sx,
-            startSY: sy,
             startPanX: state.panX,
-            startPanY: state.panY
-        };
+            startPanY: state.panY,
+            wasFit: state.fitToViewport
+        });
         els.canvas.style.cursor = 'grabbing';
         return;
     }
 
-    if (e.button !== 0) return;
-
-    const handleDir = hitTestHandles(sx, sy);
-    if (handleDir) {
+    const handle = hitTestHandles(sx, sy, e.pointerType);
+    if (handle) {
         const reg = state.regions[state.selectedRegionIdx];
-        state.interaction = {
+        beginInteraction(e, sx, sy, {
             type: 'resize',
-            dir: handleDir,
+            dir: handle.dir,
             regionIdx: state.selectedRegionIdx,
-            origReg: { ...reg }
-        };
+            origReg: { ...reg },
+            offsetX: e.pointerType === 'touch' ? handle.dx : 0,
+            offsetY: e.pointerType === 'touch' ? handle.dy : 0
+        });
         return;
     }
 
     const pt = screenToImageCoords(sx, sy);
     const hitIdx = hitTestRegion(pt.x, pt.y);
     if (hitIdx >= 0) {
-        state.selectedRegionIdx = hitIdx;
-        syncRegionsUI();
         const reg = state.regions[hitIdx];
-        state.interaction = {
+        beginInteraction(e, sx, sy, {
             type: 'move',
             regionIdx: hitIdx,
             startImgX: pt.x,
             startImgY: pt.y,
             origReg: { ...reg }
-        };
+        });
+        state.selectedRegionIdx = hitIdx;
+        syncRegionsUI();
         render();
         return;
     }
 
+    const touch = e.pointerType === 'touch';
+    if (touch && (pt.x < 0 || pt.y < 0 || pt.x >= state.width || pt.y >= state.height)) return;
     if (state.regions.length >= state.maxRegions) {
         setStatus(`Maximum region capacity (${state.maxRegions}) reached for this image width.`, true);
         return;
@@ -600,22 +749,24 @@ els.canvas.addEventListener('mousedown', (e) => {
 
     const startX = Math.max(0, Math.min(state.width - 1, pt.x));
     const startY = Math.max(0, Math.min(state.height - 1, pt.y));
-    const newReg = { x: startX, y: startY, w: 1, h: 1 };
-    state.regions.push(newReg);
-    state.selectedRegionIdx = state.regions.length - 1;
-    state.interaction = {
+    const inter = beginInteraction(e, sx, sy, {
         type: 'draw',
-        regionIdx: state.selectedRegionIdx,
+        regionIdx: null,
         anchorX: startX,
         anchorY: startY
-    };
-    syncRegionsUI();
-    state.previewDirty = true;
-    render();
+    });
+    if (!touch) {
+        startDrawing(inter);
+        syncRegionsUI();
+        state.previewDirty = true;
+        render();
+    }
 });
 
-window.addEventListener('mousemove', (e) => {
-    if (!state.originalData) return;
+els.canvas.addEventListener('pointermove', (e) => {
+    if (!state.originalData || !e.isPrimary) return;
+    const inter = state.interaction;
+    if (inter && inter.pointerId !== e.pointerId) return;
     const rect = els.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -628,7 +779,8 @@ window.addEventListener('mousemove', (e) => {
         els.statusCursor.textContent = 'X: —, Y: —';
     }
 
-    if (!state.interaction) {
+    if (!inter) {
+        if (e.pointerType === 'touch') return;
         if (state.tool === 'pan' || state.spacePressed || state.mode === 'uncensor') {
             els.canvas.style.cursor = 'grab';
         } else if (hitTestHandles(sx, sy)) {
@@ -641,8 +793,10 @@ window.addEventListener('mousemove', (e) => {
         return;
     }
 
-    const inter = state.interaction;
+    if (inter.pointerType === 'touch' && !inter.moved && Math.hypot(sx - inter.startSX, sy - inter.startSY) < 4) return;
+    inter.moved = true;
     if (inter.type === 'pan') {
+        state.fitToViewport = false;
         state.panX = inter.startPanX + (sx - inter.startSX);
         state.panY = inter.startPanY + (sy - inter.startSY);
         render();
@@ -650,6 +804,7 @@ window.addEventListener('mousemove', (e) => {
     }
 
     if (inter.type === 'draw') {
+        if (inter.regionIdx === null) startDrawing(inter);
         const curX = Math.max(0, Math.min(state.width - 1, pt.x));
         const curY = Math.max(0, Math.min(state.height - 1, pt.y));
         const reg = state.regions[inter.regionIdx];
@@ -681,8 +836,9 @@ window.addEventListener('mousemove', (e) => {
         let right = o.x + o.w;
         let bottom = o.y + o.h;
 
-        const cx = Math.max(0, Math.min(state.width, pt.x));
-        const cy = Math.max(0, Math.min(state.height, pt.y));
+        const resizePoint = screenToImageCoords(sx - inter.offsetX, sy - inter.offsetY);
+        const cx = Math.max(0, Math.min(state.width, resizePoint.x));
+        const cy = Math.max(0, Math.min(state.height, resizePoint.y));
 
         if (inter.dir.includes('w')) left = Math.min(right - 1, cx);
         if (inter.dir.includes('e')) right = Math.max(left + 1, cx);
@@ -698,16 +854,44 @@ window.addEventListener('mousemove', (e) => {
     }
 });
 
-window.addEventListener('mouseup', () => {
-    if (state.interaction) {
-        const wasRegionEdit = state.interaction.type !== 'pan';
-        state.interaction = null;
-        if (wasRegionEdit) {
-            syncRegionsUI();
-            state.previewDirty = true;
+function finishInteraction(cancelled = false) {
+    const inter = state.interaction;
+    if (!inter) return;
+    state.interaction = null;
+    if (els.canvas.hasPointerCapture(inter.pointerId)) els.canvas.releasePointerCapture(inter.pointerId);
+    if (inter.type === 'pan') {
+        els.canvas.style.cursor = 'grab';
+        if (cancelled) {
+            state.panX = inter.startPanX;
+            state.panY = inter.startPanY;
+            state.fitToViewport = inter.wasFit;
             render();
         }
+        return;
     }
+    if (inter.regionIdx === null) return;
+    if (cancelled) {
+        if (inter.type === 'draw') state.regions.splice(inter.regionIdx, 1);
+        else Object.assign(state.regions[inter.regionIdx], inter.origReg);
+        state.selectedRegionIdx = inter.previousSelection;
+    }
+    syncRegionsUI();
+    state.previewDirty = true;
+    render();
+}
+
+els.canvas.addEventListener('pointerup', (e) => {
+    if (state.interaction?.pointerId === e.pointerId) finishInteraction();
+});
+
+for (const event of ['pointercancel', 'lostpointercapture']) {
+    els.canvas.addEventListener(event, (e) => {
+        if (state.interaction?.pointerId === e.pointerId) finishInteraction(true);
+    });
+}
+
+els.canvas.addEventListener('pointerleave', () => {
+    els.statusCursor.textContent = 'X: —, Y: —';
 });
 
 els.canvas.addEventListener('wheel', (e) => {
@@ -759,14 +943,12 @@ els.btnEmptyDemo.addEventListener('click', loadDemoImage);
 
 els.toolSelect.addEventListener('click', () => {
     state.tool = 'select';
-    els.toolSelect.classList.add('active');
-    els.toolPan.classList.remove('active');
+    updateTools();
 });
 
 els.toolPan.addEventListener('click', () => {
     state.tool = 'pan';
-    els.toolPan.classList.add('active');
-    els.toolSelect.classList.remove('active');
+    updateTools();
 });
 
 els.chkLivePreview.addEventListener('change', () => {
@@ -783,6 +965,26 @@ els.btnZoom100.addEventListener('click', () => setZoom(1));
 
 els.tabCensor.addEventListener('click', () => switchMode('censor'));
 els.tabUncensor.addEventListener('click', () => switchMode('uncensor'));
+
+els.btnMobileSettings.addEventListener('click', () => openSettings('settings'));
+els.btnCloseSettings.addEventListener('click', () => els.settingsSheet.close());
+els.btnMobileSave.addEventListener('click', () => {
+    if (state.mode === 'uncensor') els.btnDownloadUncensored.click();
+    else openSettings('export');
+});
+
+els.settingsSheet.addEventListener('click', (e) => {
+    if (e.target !== els.settingsSheet) return;
+    const { top, left, right } = els.settingsSheet.getBoundingClientRect();
+    if (e.clientY < top || e.clientX < left || e.clientX > right) els.settingsSheet.close();
+});
+
+for (const button of document.querySelectorAll('.settings-section-toggle')) {
+    button.addEventListener('click', () => {
+        const expanded = button.getAttribute('aria-expanded') === 'true';
+        button.setAttribute('aria-expanded', String(!expanded));
+    });
+}
 
 [els.methodMixing, els.methodSubtracting, els.methodNoising].forEach((chk) => {
     chk.addEventListener('change', () => {
@@ -851,6 +1053,7 @@ els.selectUpscale.addEventListener('input', () => {
 els.btnDownloadCensored.addEventListener('click', async () => {
     try {
         const result = buildCensoredOutput();
+        els.settingsSheet.close();
         await triggerPNGDownload(result.data, result.width, result.height, `${state.fileName}_censored.png`);
     } catch (err) {
         setStatus(`Error: ${err.message}`, true);
@@ -871,7 +1074,12 @@ els.btnDownloadUncensored.addEventListener('click', async () => {
     if (!state.uncensorResult) return;
     const r = state.uncensorResult;
     const cleanName = state.fileName.replace(/_censored$/i, '');
-    await triggerPNGDownload(r.data, r.width, r.height, `${cleanName}_uncensored.png`);
+    try {
+        await triggerPNGDownload(r.data, r.width, r.height, `${cleanName}_uncensored.png`);
+    } catch (err) {
+        setStatus(`Error: ${err.message}`, true);
+        alert(err.message);
+    }
 });
 
 els.btnEditRestored.addEventListener('click', () => {
@@ -934,11 +1142,12 @@ window.addEventListener('paste', async (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (els.settingsSheet.open || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     if (e.code === 'Space') {
         state.spacePressed = true;
         e.preventDefault();
     } else if ((e.code === 'Delete' || e.code === 'Backspace') && state.mode === 'censor' && state.selectedRegionIdx >= 0) {
+        finishInteraction();
         state.regions.splice(state.selectedRegionIdx, 1);
         state.selectedRegionIdx = Math.min(state.selectedRegionIdx, state.regions.length - 1);
         syncRegionsUI();
@@ -953,7 +1162,15 @@ window.addEventListener('keyup', (e) => {
     }
 });
 
-window.addEventListener('resize', render);
+window.addEventListener('blur', () => {
+    state.spacePressed = false;
+    finishInteraction(true);
+});
+
+mobileLayout.addEventListener('change', applyResponsiveLayout);
+applyResponsiveLayout();
+resizeViewport();
+new ResizeObserver(resizeViewport).observe(els.canvasContainer);
 
 async function loadVersionBadge() {
     if (!els.brandBadge) return;
@@ -970,4 +1187,3 @@ async function loadVersionBadge() {
 }
 
 loadVersionBadge();
-render();

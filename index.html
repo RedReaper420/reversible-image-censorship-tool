@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Reversible Image Censorship Tool</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔐</text></svg>">
     <link rel="stylesheet" href="./css/style.css">
@@ -37,21 +37,22 @@
     </header>
 
     <main class="app-workspace">
+        <div id="mobile-mode-slot" class="mobile-only"></div>
         <section class="viewport-section">
             <div class="viewport-toolbar">
                 <div class="tool-group">
-                    <button id="tool-select" class="tool-btn active" title="Draw & Edit Regions (Left-click drag to draw, drag handles to resize)">
-                        ➕ Draw / Edit Regions
+                    <button id="tool-select" class="tool-btn active" aria-pressed="true" title="Draw & Edit Regions (Left-click drag to draw, drag handles to resize)">
+                        <span class="desktop-only">➕ Draw / Edit Regions</span><span class="mobile-only">Draw</span>
                     </button>
-                    <button id="tool-pan" class="tool-btn" title="Pan Canvas (Or hold Spacebar / Middle Mouse Button)">
+                    <button id="tool-pan" class="tool-btn" aria-pressed="false" title="Pan Canvas (Or hold Spacebar / Middle Mouse Button)">
                         ✋ Pan
                     </button>
                 </div>
 
-                <div class="tool-group">
-                    <label class="toggle-label" title="Show real-time preview of censorship methods on the canvas">
+                <div id="preview-controls" class="tool-group">
+                    <label class="toggle-label" id="live-preview-control" title="Show real-time preview of censorship methods on the canvas">
                         <input type="checkbox" id="chk-live-preview" checked>
-                        <span>Live Censorship Preview</span>
+                        <span class="desktop-only">Live Censorship Preview</span><span class="mobile-only">Live Preview</span>
                     </label>
                     <label class="toggle-label" title="Show region rectangles and resize handles">
                         <input type="checkbox" id="chk-show-boxes" checked>
@@ -60,9 +61,9 @@
                 </div>
 
                 <div class="tool-group zoom-controls">
-                    <button id="btn-zoom-out" class="icon-btn" title="Zoom Out">−</button>
+                    <button id="btn-zoom-out" class="icon-btn" aria-label="Zoom out" title="Zoom Out">−</button>
                     <span id="zoom-label" class="zoom-readout">100%</span>
-                    <button id="btn-zoom-in" class="icon-btn" title="Zoom In">+</button>
+                    <button id="btn-zoom-in" class="icon-btn" aria-label="Zoom in" title="Zoom In">+</button>
                     <button id="btn-zoom-fit" class="tool-btn" title="Fit Image to Screen">Fit</button>
                     <button id="btn-zoom-100" class="tool-btn" title="Actual Pixel Size (1:1)">1:1</button>
                 </div>
@@ -73,12 +74,12 @@
                 <div id="empty-state" class="empty-state">
                     <div class="empty-card">
                         <h2>Load a PNG Image to Begin</h2>
-                        <p>Drag &amp; drop a <strong>.png</strong> file anywhere, press <kbd>Ctrl+V</kbd> to paste from clipboard, or click below.</p>
+                        <p class="desktop-only">Drag &amp; drop a <strong>.png</strong> file anywhere, press <kbd>Ctrl+V</kbd> to paste from clipboard, or click below.</p>
                         <div class="empty-buttons">
                             <label class="btn btn-primary" for="file-input">📂 Choose PNG File</label>
                             <button id="btn-empty-demo" class="btn btn-secondary">🎨 Try with Demo Image</button>
                         </div>
-                        <ul class="feature-list">
+                        <ul class="feature-list desktop-only">
                             <li><strong>Auto-Detection:</strong> Censored PNGs are recognized automatically for 1-click restoration.</li>
                             <li><strong>Lossless Pipeline:</strong> Custom binary PNG codec bypasses browser Premultiplied Alpha &amp; Gamma corruption.</li>
                             <li><strong>Pixel-Art Friendly:</strong> Supports integer upscaling (x1–x12) while remaining 100% uncensorable.</li>
@@ -88,75 +89,81 @@
             </div>
 
             <footer class="viewport-statusbar">
-                <span id="status-dimensions">No image loaded</span>
+                <span><span id="status-dimensions">No image loaded</span><span id="status-capacity" class="desktop-only"></span></span>
                 <span id="status-cursor">X: —, Y: —</span>
-                <span id="status-message" class="status-msg">Ready</span>
+                <span id="status-message" class="status-msg" role="status">Ready</span>
             </footer>
         </section>
-        <aside class="sidebar">
-            <div class="mode-tabs">
-                <button id="tab-censor" class="mode-tab active">🔒 Censor Mode</button>
-                <button id="tab-uncensor" class="mode-tab">🔓 Uncensor Mode</button>
+        <aside id="editor-sidebar" class="sidebar" aria-label="Processing settings">
+            <div id="mode-tabs" class="mode-tabs" role="group" aria-label="Processing mode">
+                <button id="tab-censor" class="mode-tab active" aria-pressed="true" aria-controls="panel-censor">🔒 Censor<span class="desktop-only"> Mode</span></button>
+                <button id="tab-uncensor" class="mode-tab" aria-pressed="false" aria-controls="panel-uncensor">🔓 Uncensor<span class="desktop-only"> Mode</span></button>
             </div>
 
             <div id="detect-banner" class="detect-banner hidden"></div>
 
             <div id="panel-censor" class="sidebar-panel">
-                <div class="panel-card">
-                    <h3>1. Censorship Methods</h3>
-                    <p class="card-hint">Combine one or more reversible algorithms:</p>
+                <div class="panel-card methods-card">
+                    <h3 class="desktop-only">1. Censorship Methods</h3>
+                    <button type="button" class="btn btn-secondary mobile-only settings-section-toggle" aria-expanded="false" aria-controls="methods-settings">Methods</button>
+                    <div id="methods-settings" class="card-content">
+                        <p class="card-hint desktop-only">Combine one or more reversible algorithms:</p>
 
-                    <label class="method-option">
-                        <input type="checkbox" id="method-mixing" checked>
-                        <div class="method-info">
-                            <span class="method-title">Mixing <span class="badge-improved">Improved PRNG</span></span>
-                            <span class="method-desc">Bijective Fisher-Yates pixel permutation. Scrambles any region shape (including perfect squares).</span>
-                        </div>
-                    </label>
+                        <label class="method-option">
+                            <input type="checkbox" id="method-mixing" checked>
+                            <div class="method-info">
+                                <span class="method-title">Mixing <span class="badge-improved">Improved PRNG</span></span>
+                                <span class="method-desc">Bijective Fisher-Yates pixel permutation. Scrambles any region shape (including perfect squares).</span>
+                            </div>
+                        </label>
 
-                    <label class="method-option">
-                        <input type="checkbox" id="method-subtracting">
-                        <div class="method-info">
-                            <span class="method-title">Subtracting <span class="badge-improved">Bounded</span></span>
-                            <span class="method-desc">2D checkerboard differential subtraction with anti-silhouette bias, strictly inside region bounds.</span>
-                        </div>
-                    </label>
+                        <label class="method-option">
+                            <input type="checkbox" id="method-subtracting">
+                            <div class="method-info">
+                                <span class="method-title">Subtracting <span class="badge-improved">Bounded</span></span>
+                                <span class="method-desc">2D checkerboard differential subtraction with anti-silhouette bias, strictly inside region bounds.</span>
+                            </div>
+                        </label>
 
-                    <label class="method-option">
-                        <input type="checkbox" id="method-noising" checked>
-                        <div class="method-info">
-                            <span class="method-title">Noising <span class="badge-improved">Non-Linear</span></span>
-                            <span class="method-desc">Per-channel non-linear coordinate hash modulo 256 + RGB channel rotation (R→G→B→R).</span>
-                        </div>
-                    </label>
+                        <label class="method-option">
+                            <input type="checkbox" id="method-noising" checked>
+                            <div class="method-info">
+                                <span class="method-title">Noising <span class="badge-improved">Non-Linear</span></span>
+                                <span class="method-desc">Per-channel non-linear coordinate hash modulo 256 + RGB channel rotation (R→G→B→R).</span>
+                            </div>
+                        </label>
+                    </div>
                 </div>
-                <div class="panel-card">
+                <div class="panel-card regions-card">
                     <div class="card-header-row">
-                        <h3>2. Censored Regions</h3>
+                        <h3 class="desktop-only">2. Censored Regions</h3>
+                        <button type="button" class="btn btn-secondary mobile-only settings-section-toggle" aria-expanded="true" aria-controls="regions-settings">Regions</button>
                         <span id="regions-capacity" class="capacity-badge">0 / 0 max</span>
                     </div>
-                    <p class="card-hint">Drag on the image to draw boxes, or add/edit coordinates below (<kbd>Del</kbd> removes selected):</p>
+                    <div id="regions-settings" class="card-content">
+                        <p class="card-hint desktop-only">Drag on the image to draw boxes, or add/edit coordinates below (<kbd>Del</kbd> removes selected):</p>
 
-                    <div class="region-actions-bar">
-                        <button id="btn-add-region" class="btn btn-small btn-secondary">+ Add Region</button>
-                        <button id="btn-clear-regions" class="btn btn-small btn-ghost">Clear All</button>
-                    </div>
-
-                    <div id="regions-list" class="regions-list"></div>
-
-                    <details class="bulk-coords-details">
-                        <summary>Bulk Import / Export Coordinates (X Y W H)</summary>
-                        <div class="bulk-coords-box">
-                            <textarea id="bulk-coords-text" rows="4" placeholder="135 267 69 51&#10;201 289 11 69"></textarea>
-                            <div class="bulk-coords-buttons">
-                                <button id="btn-apply-bulk" class="btn btn-small btn-secondary">Apply Text to Regions</button>
-                                <button id="btn-copy-bulk" class="btn btn-small btn-ghost">Copy Text</button>
-                            </div>
+                        <div class="region-actions-bar">
+                            <button id="btn-add-region" class="btn btn-small btn-secondary">+ Add Region</button>
+                            <button id="btn-clear-regions" class="btn btn-small btn-ghost">Clear All</button>
                         </div>
-                    </details>
+
+                        <div id="regions-list" class="regions-list"></div>
+
+                        <details class="bulk-coords-details">
+                            <summary>Bulk Import / Export Coordinates (X Y W H)</summary>
+                            <div class="bulk-coords-box">
+                                <textarea id="bulk-coords-text" rows="4" placeholder="135 267 69 51&#10;201 289 11 69"></textarea>
+                                <div class="bulk-coords-buttons">
+                                    <button id="btn-apply-bulk" class="btn btn-small btn-secondary">Apply Text to Regions</button>
+                                    <button id="btn-copy-bulk" class="btn btn-small btn-ghost">Copy Text</button>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
                 </div>
 
-                <div class="panel-card">
+                <div class="panel-card censor-export-card">
                     <h3>3. Export Censored PNG</h3>
                     <div class="upscale-row">
                         <div class="upscale-label-row">
@@ -208,6 +215,22 @@
             </div>
         </aside>
     </main>
+
+    <footer class="mobile-actions mobile-only">
+        <button id="btn-mobile-settings" type="button" class="btn btn-secondary" aria-haspopup="dialog" aria-controls="mobile-settings">Settings</button>
+        <button id="btn-mobile-save" type="button" class="btn btn-primary" disabled>Save Censored PNG</button>
+    </footer>
+
+    <dialog id="mobile-settings" class="settings-sheet" aria-labelledby="mobile-settings-title">
+        <div class="settings-sheet-header">
+            <h2 id="mobile-settings-title">Settings</h2>
+            <button id="btn-close-settings" type="button" class="btn btn-secondary" autofocus>Done</button>
+        </div>
+        <div class="settings-sheet-body">
+            <div id="mobile-view-controls" class="mobile-view-controls"></div>
+            <div id="mobile-settings-slot"></div>
+        </div>
+    </dialog>
 
     <script type="module" src="./js/app.js"></script>
 </body>

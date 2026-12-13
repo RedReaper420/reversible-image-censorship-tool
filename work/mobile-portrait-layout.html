@@ -1,0 +1,183 @@
+<div id="ric-portrait-preview" class="viz-dotted-background">
+  <section class="ric-phone" aria-label="Портретный макет Reversible Image Censorship Tool">
+    <header class="ric-row ric-header">
+      <strong>Reversible Image<br>Censorship Tool</strong>
+      <span class="ric-action">Open PNG</span>
+    </header>
+    <div class="ric-row ric-modes" aria-label="Режим обработки">
+      <button type="button" data-mode="censor" aria-pressed="true">Censor</button>
+      <button type="button" data-mode="restore" aria-pressed="false">Uncensor</button>
+    </div>
+    <div class="ric-canvas-stage">
+      <div class="ric-image" role="img" aria-label="Демонстрационное изображение с двумя областями">
+        <div class="ric-sun" aria-hidden="true"></div>
+        <div class="ric-pixels" aria-hidden="true"></div>
+        <div class="ric-block" aria-hidden="true"></div>
+        <div class="ric-region ric-first" aria-hidden="true"><span>#1</span></div>
+        <div class="ric-region ric-second" aria-hidden="true"><span>#2</span></div>
+      </div>
+    </div>
+    <div class="ric-status" aria-live="polite"><span>240 × 180 px</span><span data-status>2 / 9 regions</span></div>
+    <div class="ric-row ric-tools" aria-label="Инструменты холста">
+      <button type="button" data-tool="draw" aria-pressed="true">Draw</button>
+      <button type="button" data-tool="pan" aria-pressed="false">Pan</button>
+      <button type="button" data-zoom="out" aria-label="Уменьшить масштаб">−</button>
+      <button type="button" data-zoom="in" aria-label="Увеличить масштаб">+</button>
+      <button type="button" data-zoom="fit">Fit</button>
+    </div>
+    <footer class="ric-row ric-footer">
+      <button type="button" data-sheet="options" aria-expanded="false" aria-controls="ric-portrait-sheet">Settings</button>
+      <button type="button" class="ric-primary" data-sheet="export" aria-expanded="false" aria-controls="ric-portrait-sheet">Save censored PNG</button>
+    </footer>
+    <section class="ric-sheet" id="ric-portrait-sheet" aria-label="Панель настроек" hidden>
+      <div class="ric-row ric-sheet-header"><strong data-sheet-title>Settings</strong><button type="button" data-close>Done</button></div>
+      <div data-options>
+        <div data-censor-options>
+          <details open><summary>Regions · 2 / 9</summary>
+            <div class="ric-fields">
+              <label>X<input type="number" min="0" value="52"></label>
+              <label>Y<input type="number" min="0" value="65"></label>
+              <label>W<input type="number" min="1" value="66"></label>
+              <label>H<input type="number" min="1" value="52"></label>
+            </div>
+          </details>
+          <details><summary>Methods</summary>
+            <label><input type="checkbox" data-method checked> Mixing</label>
+            <label><input type="checkbox" data-method> Subtracting</label>
+            <label><input type="checkbox" data-method checked> Noising</label>
+          </details>
+          <label><input type="checkbox" data-preview checked> Live preview</label>
+        </div>
+        <p data-restored-options hidden>2 regions restored · Mixing, Noising</p>
+        <label><input type="checkbox" data-boxes checked> Show boxes</label>
+      </div>
+      <div data-export hidden>
+        <label data-scale>Output scale <input type="number" min="1" max="12" value="1"> ×</label>
+        <p data-filename>demo-pixelart_censored.png</p>
+      </div>
+    </section>
+  </section>
+</div>
+<style>
+  #ric-portrait-preview { padding: 16px 0; }
+  #ric-portrait-preview .ric-phone { --panel:#171a23; --input:#12151e; --outline:#363c50; --ink:#f1f5f9; --muted-ink:#a8b4c7; --indigo:#4f46e5; position:relative; box-sizing:border-box; width:min(100%,375px); margin:auto; overflow:hidden; border:1px solid var(--outline); border-radius:20px; background:var(--panel); color-scheme:dark; color:var(--ink); font:14px/1.4 system-ui,sans-serif; }
+  #ric-portrait-preview .ric-phone *, #ric-portrait-preview .ric-phone *::before { box-sizing:border-box; }
+  #ric-portrait-preview [hidden] { display:none !important; }
+  #ric-portrait-preview .ric-row { display:flex; align-items:center; gap:6px; padding:6px 10px; }
+  #ric-portrait-preview :is(button,.ric-action) { display:inline-grid; min-width:44px; min-height:44px; place-items:center; border:1px solid var(--outline); border-radius:7px; padding:0 9px; background:#222633; color:var(--ink); font:inherit; text-align:center; }
+  #ric-portrait-preview button { cursor:pointer; }
+  #ric-portrait-preview :is(button[aria-pressed="true"],.ric-primary) { background:var(--indigo); border-color:#7776ff; color:white; }
+  #ric-portrait-preview .ric-header, #ric-portrait-preview .ric-status { justify-content:space-between; }
+  #ric-portrait-preview .ric-modes { border-block:1px solid var(--outline); }
+  #ric-portrait-preview :is(.ric-modes button,.ric-primary) { flex:1; }
+  #ric-portrait-preview .ric-canvas-stage { display:grid; place-items:center; overflow:hidden; height:318px; background:repeating-conic-gradient(#12141c 0 25%,#181b24 0 50%) 50% / 18px 18px; }
+  #ric-portrait-preview .ric-image { position:relative; width:calc(100% - 32px); aspect-ratio:4/3; background:linear-gradient(117deg,#3e1c9b,#414f53 92%); overflow:hidden; }
+  #ric-portrait-preview .ric-sun { position:absolute; inset:27% auto auto 18%; width:35%; aspect-ratio:1; border-radius:50%; background:#f5b996; }
+  #ric-portrait-preview .ric-sun::before { content:""; position:absolute; inset:33% 30% auto; height:14%; background:linear-gradient(90deg,#2c2d55 27%,transparent 27% 73%,#2c2d55 73%); }
+  #ric-portrait-preview .ric-block { position:absolute; inset:35% 20% 30% 58%; background:repeating-linear-gradient(90deg,#71c4a0 0 4px,#559b90 4px 8px); }
+  #ric-portrait-preview .ric-pixels { position:absolute; inset:auto 0 0; height:17%; background:repeating-conic-gradient(#3ca582 0 25%,transparent 0 50%) 50% / 20px 20px; }
+  #ric-portrait-preview .ric-region { position:absolute; top:36%; height:29%; border:2px solid #9e9eff; background:repeating-conic-gradient(#886dc3 0 25%,#3a5c76 0 50%,#c98898 0 75%,#4b5849 0) 0 0 / 7px 7px; }
+  #ric-portrait-preview .ric-region span { position:absolute; bottom:100%; left:-2px; padding:0 4px; color:white; background:#4f46e5; }
+  #ric-portrait-preview .ric-first { left:22%; width:27.5%; }
+  #ric-portrait-preview .ric-first::before { content:""; position:absolute; inset:-5px -5px auto auto; width:8px; height:8px; border:1px solid #4f46e5; background:white; }
+  #ric-portrait-preview .ric-second { left:58%; top:37%; width:21%; height:28%; border-color:#49d0a4; }
+  #ric-portrait-preview .ric-second span { background:#176d55; }
+  #ric-portrait-preview .ric-original .ric-region { background:transparent; }
+  #ric-portrait-preview .ric-restored .ric-region { border-style:dashed; }
+  #ric-portrait-preview .ric-no-boxes .ric-region { border-color:transparent; }
+  #ric-portrait-preview .ric-no-boxes .ric-region span, #ric-portrait-preview :is(.ric-no-boxes,.ric-restored) .ric-first::before { visibility:hidden; }
+  #ric-portrait-preview .ric-status { display:flex; gap:8px; padding:5px 10px; color:var(--muted-ink); font-size:12px; }
+  #ric-portrait-preview .ric-tools { justify-content:center; flex-wrap:wrap; }
+  #ric-portrait-preview .ric-footer { border-top:1px solid var(--outline); }
+  #ric-portrait-preview .ric-sheet { position:absolute; inset:auto 0 0; max-height:76%; overflow:auto; border:1px solid var(--outline); border-radius:16px 16px 0 0; background:#1e222e; padding:8px 12px 14px; box-shadow:0 -10px 44px #0b0d12ba; }
+  #ric-portrait-preview .ric-sheet-header { justify-content:space-between; padding-inline:0; }
+  #ric-portrait-preview .ric-sheet :is(label,summary) { min-height:44px; }
+  #ric-portrait-preview .ric-sheet summary { padding-block:12px; cursor:pointer; }
+  #ric-portrait-preview .ric-sheet label { display:flex; align-items:center; gap:8px; }
+  #ric-portrait-preview .ric-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #ric-portrait-preview .ric-fields input { flex:1; width:0; }
+  #ric-portrait-preview .ric-sheet :is(input[type="number"],select) { min-height:44px; border:1px solid var(--outline); border-radius:6px; background:var(--input); color:var(--ink); font-size:16px; }
+</style>
+<script>
+  (() => {
+    const root = document.getElementById('ric-portrait-preview');
+    const find = selector => root.querySelector(selector);
+    const image = find('.ric-image');
+    const sheet = find('.ric-sheet');
+    const saveButton = find('[data-sheet="export"]');
+    let mode = 'censor';
+    let zoom = 1;
+    let sheetTrigger;
+
+    function updateView() {
+      const restored = mode === 'restore';
+      const preview = find('[data-preview]').checked && Boolean(find('[data-method]:checked'));
+      image.classList.toggle('ric-original', restored || !preview);
+      image.classList.toggle('ric-restored', restored);
+      image.classList.toggle('ric-no-boxes', !find('[data-boxes]').checked);
+      image.style.transform = `scale(${zoom})`;
+      find('[data-status]').textContent = restored ? '2 regions restored' : '2 / 9 regions';
+      find('[data-tool="draw"]').hidden = restored;
+      find('[data-censor-options]').hidden = restored;
+      find('[data-restored-options]').hidden = !restored;
+      find('[data-scale]').hidden = restored;
+      saveButton.textContent = restored ? 'Save restored PNG' : 'Save censored PNG';
+      find('[data-filename]').textContent = restored ? 'demo-pixelart_uncensored.png' : 'demo-pixelart_censored.png';
+      const [x, y, width, height] = Array.from(root.querySelectorAll('.ric-fields input'), field => Number(field.value));
+      const left = Math.min(239, Math.max(0, x));
+      const top = Math.min(179, Math.max(0, y));
+      const first = find('.ric-first');
+      first.style.left = (left / 240) * 100 + '%';
+      first.style.top = (top / 180) * 100 + '%';
+      first.style.width = (Math.min(240 - left, Math.max(1, width)) / 240) * 100 + '%';
+      first.style.height = (Math.min(180 - top, Math.max(1, height)) / 180) * 100 + '%';
+    }
+
+    function closeSheet() {
+      sheet.hidden = true;
+      sheetTrigger?.setAttribute('aria-expanded', 'false');
+      sheetTrigger?.focus();
+      sheetTrigger = undefined;
+    }
+
+    root.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      const controls = button.dataset;
+      if (controls.mode) {
+        mode = controls.mode;
+        for (const item of root.querySelectorAll('[data-mode]')) {
+          item.setAttribute('aria-pressed', String(item === button));
+        }
+        const pan = mode === 'restore';
+        find('[data-tool="pan"]').setAttribute('aria-pressed', String(pan));
+        find('[data-tool="draw"]').setAttribute('aria-pressed', String(!pan));
+      } else if (controls.tool) {
+        for (const item of root.querySelectorAll('[data-tool]')) {
+          item.setAttribute('aria-pressed', String(item === button));
+        }
+      } else if (controls.zoom) {
+        zoom = controls.zoom === 'fit' ? 1 : Math.min(2, Math.max(.64, zoom * (controls.zoom === 'in' ? 1.25 : .8)));
+      } else if (controls.sheet) {
+        sheetTrigger?.setAttribute('aria-expanded', 'false');
+        sheetTrigger = button;
+        button.setAttribute('aria-expanded', 'true');
+        const options = controls.sheet === 'options';
+        find('[data-options]').hidden = !options;
+        find('[data-export]').hidden = options;
+        find('[data-sheet-title]').textContent = options ? 'Settings' : 'Export PNG';
+        sheet.hidden = false;
+        find('[data-close]').focus();
+      } else if ('close' in controls) {
+        closeSheet();
+      }
+      updateView();
+    });
+
+    root.addEventListener('change', updateView);
+    root.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !sheet.hidden) closeSheet();
+    });
+    updateView();
+  })();
+</script>
