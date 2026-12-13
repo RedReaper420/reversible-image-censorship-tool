@@ -13,6 +13,9 @@ import {
     MIN_IMAGE_WIDTH
 } from './core.js';
 
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 32;
+
 const state = {
     mode: 'censor',
     tool: 'select',
@@ -32,6 +35,8 @@ const state = {
     panX: 0,
     panY: 0,
     interaction: null,
+    touchPointers: new Map(),
+    touchGesture: null,
     offscreenCanvas: document.createElement('canvas'),
     previewDirty: true
 };
@@ -127,7 +132,7 @@ function getSelectedMethods() {
 }
 
 function switchMode(mode) {
-    finishInteraction(true);
+    cancelCanvasInput();
     state.mode = mode;
     document.body.dataset.mode = mode;
     els.tabCensor.classList.toggle('active', mode === 'censor');
@@ -160,7 +165,7 @@ function updateMobileSave() {
 }
 
 function applyResponsiveLayout() {
-    finishInteraction(true);
+    cancelCanvasInput();
     if (mobileLayout.matches) {
         els.mobileModeSlot.append(els.modeTabs);
         els.mobileSettingsSlot.append(els.sidebar);
@@ -177,6 +182,7 @@ function applyResponsiveLayout() {
 
 function openSettings(view) {
     if (!mobileLayout.matches || !state.originalData) return;
+    cancelCanvasInput();
     els.settingsSheet.dataset.view = view;
     els.settingsTitle.textContent = view === 'export' ? 'Export PNG' : 'Settings';
     els.settingsSheet.showModal();
@@ -184,7 +190,7 @@ function openSettings(view) {
 }
 
 function loadDecodedImage(width, height, rgbaData, fileName = 'image.png') {
-    finishInteraction(true);
+    cancelCanvasInput();
     els.settingsSheet.close();
     state.fileName = fileName.replace(/\.png$/i, '');
     state.width = width;
@@ -478,12 +484,13 @@ function fitImageToViewport() {
     state.panY = Math.round((rect.height - h * state.zoom) / 2);
     els.zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
     render();
+    if (state.touchGesture) beginTouchGesture(state.touchGesture.pointerIds);
 }
 
 function setZoom(newZoom, anchorScreenX, anchorScreenY) {
     const { w, h } = getActiveDisplaySize();
     if (!w || !h) return;
-    const clampedZoom = Math.max(0.1, Math.min(32, newZoom));
+    const clampedZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, newZoom));
     const rect = els.canvas.getBoundingClientRect();
     const cx = anchorScreenX ?? rect.width / 2;
     const cy = anchorScreenY ?? rect.height / 2;
@@ -491,10 +498,15 @@ function setZoom(newZoom, anchorScreenX, anchorScreenY) {
     const imgX = (cx - state.panX) / state.zoom;
     const imgY = (cy - state.panY) / state.zoom;
 
+    updateViewportZoom(clampedZoom, cx, cy, imgX, imgY);
+    if (state.touchGesture) beginTouchGesture(state.touchGesture.pointerIds);
+}
+
+function updateViewportZoom(zoom, screenX, screenY, imageX, imageY) {
     state.fitToViewport = false;
-    state.zoom = clampedZoom;
-    state.panX = cx - imgX * state.zoom;
-    state.panY = cy - imgY * state.zoom;
+    state.zoom = zoom;
+    state.panX = screenX - imageX * zoom;
+    state.panY = screenY - imageY * zoom;
     els.zoomLabel.textContent = `${Math.round(state.zoom * 100)}%`;
     render();
 }
@@ -508,13 +520,14 @@ function resizeViewport() {
     state.viewportHeight = height;
     if (state.originalData && state.fitToViewport) {
         fitImageToViewport();
-    } else {
-        if (oldWidth && oldHeight) {
-            state.panX += (width - oldWidth) / 2;
-            state.panY += (height - oldHeight) / 2;
-        }
-        render();
+        return;
     }
+    if (oldWidth && oldHeight) {
+        state.panX += (width - oldWidth) / 2;
+        state.panY += (height - oldHeight) / 2;
+    }
+    render();
+    if (state.touchGesture) beginTouchGesture(state.touchGesture.pointerIds);
 }
 
 function render() {
@@ -676,23 +689,71 @@ function beginInteraction(event, startSX, startSY, details) {
         startSY,
         ...details
     };
-    els.canvas.setPointerCapture(event.pointerId);
+    if (event.pointerType !== 'touch') els.canvas.setPointerCapture(event.pointerId);
     return state.interaction;
 }
 
 function startDrawing(inter) {
+    if (state.regions.length >= state.maxRegions) {
+        setStatus(`Maximum region capacity (${state.maxRegions}) reached for this image width.`, true);
+        finishInteraction();
+        return false;
+    }
     state.regions.push({ x: inter.anchorX, y: inter.anchorY, w: 1, h: 1 });
     inter.regionIdx = state.regions.length - 1;
     state.selectedRegionIdx = inter.regionIdx;
+    return true;
+}
+
+function getTouchGeometry([firstId, secondId]) {
+    const first = state.touchPointers.get(firstId);
+    const second = state.touchPointers.get(secondId);
+    const rect = els.canvas.getBoundingClientRect();
+    return {
+        x: (first.x + second.x) / 2 - rect.left,
+        y: (first.y + second.y) / 2 - rect.top,
+        distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y))
+    };
+}
+
+function beginTouchGesture(pointerIds = [...state.touchPointers.keys()].slice(0, 2)) {
+    if (pointerIds.length < 2) return;
+    const { x, y, distance } = getTouchGeometry(pointerIds);
+    state.touchGesture = {
+        pointerIds,
+        distance,
+        zoom: state.zoom,
+        imageX: (x - state.panX) / state.zoom,
+        imageY: (y - state.panY) / state.zoom
+    };
+}
+
+function updateTouchGesture(gesture) {
+    const { x, y, distance } = getTouchGeometry(gesture.pointerIds);
+    // Fit can start below the normal zoom floor on large images.
+    const minZoom = Math.min(MIN_ZOOM, gesture.zoom);
+    const zoom = Math.max(minZoom, Math.min(MAX_ZOOM, gesture.zoom * distance / gesture.distance));
+    updateViewportZoom(zoom, x, y, gesture.imageX, gesture.imageY);
 }
 
 els.canvas.addEventListener('pointerdown', (e) => {
-    if (!state.originalData) return;
-    if (!e.isPrimary) {
-        if (e.pointerType === 'touch' && state.interaction?.pointerType === 'touch') finishInteraction(true);
+    if (!state.originalData || (e.button !== 0 && e.button !== 1)) return;
+    const touch = e.pointerType === 'touch';
+    if (touch) {
+        if (state.interaction && state.interaction.pointerType !== 'touch') return;
+        state.touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        els.canvas.setPointerCapture(e.pointerId);
+        if (state.touchPointers.size > 1) {
+            if (!state.touchGesture) {
+                if (state.interaction) finishInteraction(state.interaction.type !== 'pan');
+                beginTouchGesture();
+            }
+            return;
+        }
+    } else if (state.touchPointers.size) {
         return;
     }
-    if (state.interaction || (e.button !== 0 && e.button !== 1)) return;
+    if (!e.isPrimary || state.interaction) return;
     const rect = els.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
@@ -740,12 +801,7 @@ els.canvas.addEventListener('pointerdown', (e) => {
         return;
     }
 
-    const touch = e.pointerType === 'touch';
     if (touch && (pt.x < 0 || pt.y < 0 || pt.x >= state.width || pt.y >= state.height)) return;
-    if (state.regions.length >= state.maxRegions) {
-        setStatus(`Maximum region capacity (${state.maxRegions}) reached for this image width.`, true);
-        return;
-    }
 
     const startX = Math.max(0, Math.min(state.width - 1, pt.x));
     const startY = Math.max(0, Math.min(state.height - 1, pt.y));
@@ -755,8 +811,7 @@ els.canvas.addEventListener('pointerdown', (e) => {
         anchorX: startX,
         anchorY: startY
     });
-    if (!touch) {
-        startDrawing(inter);
+    if (!touch && startDrawing(inter)) {
         syncRegionsUI();
         state.previewDirty = true;
         render();
@@ -764,7 +819,19 @@ els.canvas.addEventListener('pointerdown', (e) => {
 });
 
 els.canvas.addEventListener('pointermove', (e) => {
-    if (!state.originalData || !e.isPrimary) return;
+    if (!state.originalData) return;
+    if (e.pointerType === 'touch') {
+        const pointer = state.touchPointers.get(e.pointerId);
+        if (!pointer) return;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        const gesture = state.touchGesture;
+        if (gesture) {
+            if (gesture.pointerIds.includes(e.pointerId)) updateTouchGesture(gesture);
+            return;
+        }
+    }
+    if (!e.isPrimary) return;
     const inter = state.interaction;
     if (inter && inter.pointerId !== e.pointerId) return;
     const rect = els.canvas.getBoundingClientRect();
@@ -804,7 +871,7 @@ els.canvas.addEventListener('pointermove', (e) => {
     }
 
     if (inter.type === 'draw') {
-        if (inter.regionIdx === null) startDrawing(inter);
+        if (inter.regionIdx === null && !startDrawing(inter)) return;
         const curX = Math.max(0, Math.min(state.width - 1, pt.x));
         const curY = Math.max(0, Math.min(state.height - 1, pt.y));
         const reg = state.regions[inter.regionIdx];
@@ -858,7 +925,10 @@ function finishInteraction(cancelled = false) {
     const inter = state.interaction;
     if (!inter) return;
     state.interaction = null;
-    if (els.canvas.hasPointerCapture(inter.pointerId)) els.canvas.releasePointerCapture(inter.pointerId);
+    // Keep touch capture active when a region edit turns into a two-finger gesture.
+    if (inter.pointerType !== 'touch' && els.canvas.hasPointerCapture(inter.pointerId)) {
+        els.canvas.releasePointerCapture(inter.pointerId);
+    }
     if (inter.type === 'pan') {
         els.canvas.style.cursor = 'grab';
         if (cancelled) {
@@ -880,15 +950,26 @@ function finishInteraction(cancelled = false) {
     render();
 }
 
-els.canvas.addEventListener('pointerup', (e) => {
-    if (state.interaction?.pointerId === e.pointerId) finishInteraction();
-});
-
-for (const event of ['pointercancel', 'lostpointercapture']) {
-    els.canvas.addEventListener(event, (e) => {
-        if (state.interaction?.pointerId === e.pointerId) finishInteraction(true);
-    });
+function endPointer(pointerId, cancelled) {
+    if (state.interaction?.pointerId === pointerId) finishInteraction(cancelled);
+    if (state.touchPointers.delete(pointerId) && state.touchGesture?.pointerIds.includes(pointerId)) {
+        state.touchGesture = null;
+        beginTouchGesture();
+    }
 }
+
+function cancelCanvasInput() {
+    finishInteraction(true);
+    state.touchGesture = null;
+    for (const id of state.touchPointers.keys()) {
+        if (els.canvas.hasPointerCapture(id)) els.canvas.releasePointerCapture(id);
+    }
+    state.touchPointers.clear();
+}
+
+els.canvas.addEventListener('pointerup', (e) => endPointer(e.pointerId, false));
+els.canvas.addEventListener('pointercancel', (e) => endPointer(e.pointerId, true));
+els.canvas.addEventListener('lostpointercapture', (e) => endPointer(e.pointerId, true));
 
 els.canvas.addEventListener('pointerleave', () => {
     els.statusCursor.textContent = 'X: —, Y: —';
@@ -1164,7 +1245,7 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('blur', () => {
     state.spacePressed = false;
-    finishInteraction(true);
+    cancelCanvasInput();
 });
 
 mobileLayout.addEventListener('change', applyResponsiveLayout);
